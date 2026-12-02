@@ -6,7 +6,8 @@ A small Windows desktop app (Electron) for tracking kids' allowance.
 
 - **Automatic weekly allowance** – every Friday each child earns half their age in dollars (e.g. $5 at age 10). Missed Fridays are filled in the next time the app opens. Moving a child's `allowanceStartDate` earlier backfills the Fridays before their first recorded allowance.
 - **Income and expenses** – record other money in and out, with a date and note.
-- **Transaction history** – filter by type, sort by date or amount, load earlier years, and delete entries. The current balance always covers all transactions.
+- **Payouts** – for children who manage their own money: record a **Payout** when you transfer their balance to their own account. The Payouts panel shows when they were last paid, what they've earned since and what's owed now. **Pay Out Balance** fills in a payout for the full balance; change the amount if you're paying part of it, then click **Add Transaction**. Payouts reduce the balance but don't affect tithing.
+- **Transaction history** – filter by type, sort by date or amount, load earlier years, and delete entries. The current balance always covers all transactions, whatever the filter.
 - **Tithing calculator** – 10% of income received since the last transaction whose note mentions "tithing". Can be turned off in the config.
 - **In-app config editor** – add or change children from **File → Edit Config**.
 

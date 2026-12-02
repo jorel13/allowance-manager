@@ -180,9 +180,9 @@ ipcMain.on("add-custom-transaction", (event, transaction) => {
     }
 
     // Enforce amount sign based on transaction type.
-    // For Expense, the amount is negative;
+    // For Expense and Payout, the amount is negative;
     // for Income, the amount is kept positive.
-    if (transaction.type === "Expense" && transaction.amount > 0) {
+    if ((transaction.type === "Expense" || transaction.type === "Payout") && transaction.amount > 0) {
         transaction.amount = -Math.abs(transaction.amount);
     } else if (transaction.type === "Income" && transaction.amount < 0) {
         transaction.amount = Math.abs(transaction.amount);

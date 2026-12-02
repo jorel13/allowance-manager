@@ -104,9 +104,9 @@
                 <div class="form-group">
                     <label for="type">Transaction Type:</label>
                     <select id="type" name="type" class="form-control">
-                        <!-- Changed to Income and Expense -->
                         <option value="Expense">Expense</option>
                         <option value="Income">Income</option>
+                        <option value="Payout">Payout (paid to their account)</option>
                     </select>
                 </div>
                 <div class="form-group">
@@ -126,6 +126,13 @@
 
             <div id="message"></div>
 
+            <!-- Payouts: money sent to the child's own account -->
+            <div id="payout-container">
+                <h2>Payouts</h2>
+                <div id="payout-summary"></div>
+                <button id="pay-out-balance-button" type="button">Pay Out Balance</button>
+            </div>
+
             <!-- Tithing Calculator -->
             <div id="tithing-container">
                 <h2>Tithing Calculator</h2>
@@ -142,6 +149,7 @@
                     <option value="Weekly Allowance">Weekly Allowance</option>
                     <option value="Income">Income</option>
                     <option value="Expense">Expense</option>
+                    <option value="Payout">Payout</option>
                 </select>
 
                 <label for="sort-by">Sort by:</label>
