@@ -4,7 +4,7 @@ A small Windows desktop app (Electron) for tracking kids' allowance.
 
 ## Features
 
-- **Automatic weekly allowance** – every Friday each child earns half their age in dollars (e.g. $5 at age 10). Missed Fridays are filled in the next time the app opens.
+- **Automatic weekly allowance** – every Friday each child earns half their age in dollars (e.g. $5 at age 10). Missed Fridays are filled in the next time the app opens. Moving a child's `allowanceStartDate` earlier backfills the Fridays before their first recorded allowance.
 - **Income and expenses** – record other money in and out, with a date and note.
 - **Transaction history** – filter by type, sort by date or amount, load earlier years, and delete entries. The current balance always covers all transactions.
 - **Tithing calculator** – 10% of income received since the last transaction whose note mentions "tithing". Can be turned off in the config.
@@ -42,7 +42,7 @@ On first run the app creates its config from [`config.example.json`](config.exam
 |---|---|
 | `name` | Child's name, shown in the dropdown. |
 | `birthdate` | Used to work out their age, and so their allowance. |
-| `allowanceStartDate` | Optional. Allowance starts on the first Friday on or after this date. Defaults to the birthdate. |
+| `allowanceStartDate` | Optional. Allowance starts on the first Friday on or after this date. Defaults to the birthdate. Moving it earlier adds the missing weeks; moving it later doesn't remove existing allowances (delete them in the history if needed). |
 | `tithing` | `true` to show the tithing calculator. |
 
 ## Where your data is stored
@@ -60,6 +60,7 @@ Requires [Node.js](https://nodejs.org/).
 
 ```bash
 npm install
+npm test            # run unit tests
 npm start           # run from source (config.json and transactions.csv are created in the project folder)
 npm run build:win   # build the Windows installer into dist/
 ```
