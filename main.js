@@ -11,6 +11,7 @@ const csvFilePath = app.isPackaged
     ? path.join(app.getPath('userData'), 'transactions.csv')
     : defaultCsvPath;
 const { addTransaction } = require('./transactionmanager');
+const { getAge, getMissingAllowanceFridays } = require('./allowance');
 
 // Use the userData directory for config.json in production, __dirname in dev.
 // config.json is not committed; on first run it is created from the bundled
@@ -34,128 +35,61 @@ let mainWindow = null;
 
 /* ------------------ Helper Functions ------------------ */
 
-// Get the date of the last recorded "Weekly Allowance" transaction for a specific child.
-function getLastWeeklyAllowance(childName) {
-
+// Get the dates of every recorded "Weekly Allowance" transaction for a specific child.
+function getWeeklyAllowanceDates(childName) {
     if (!fs.existsSync(csvFilePath)) {
-        return null;
+        return [];
     }
-    const data = fs.readFileSync(csvFilePath, 'utf8');
-    const lines = data.split('\n').filter(line => line.trim() !== '');
-    if (lines.length < 2) return null; // Only a header exists.
+    const lines = fs.readFileSync(csvFilePath, 'utf8').split('\n').filter(line => line.trim() !== '');
+    if (lines.length < 2) return []; // Only a header exists.
 
-    const header = lines[0].split(',');
-    const idIndex = header.indexOf("ID");
+    const header = lines[0].split(',').map(h => h.trim());
     const dateIndex = header.indexOf("Date");
     const childIndex = header.indexOf("Child");
     const typeIndex = header.indexOf("Type");
-    let lastDate = null;
 
+    const dates = [];
     for (let i = 1; i < lines.length; i++) {
         const cols = lines[i].split(',');
-
+        if (cols.length <= typeIndex) continue;
         if (cols[typeIndex].trim() === "Weekly Allowance" && cols[childIndex].trim() === childName) {
-            const dt = new Date(cols[dateIndex].trim());
-            if (!lastDate || dt > lastDate) {
-                lastDate = dt;
-            }
+            dates.push(new Date(cols[dateIndex].trim()));
         }
     }
-    return lastDate;
-}
-
-// Computes a child's age on a given reference date.
-function getAge(birthDate, referenceDate) {
-    let age = referenceDate.getFullYear() - birthDate.getFullYear();
-    const m = referenceDate.getMonth() - birthDate.getMonth();
-    if (m < 0 || (m === 0 && referenceDate.getDate() < birthDate.getDate())) {
-        age--;
-    }
-    return age;
-}
-
-// Given a date, return the next Friday after it.
-// (Even if the passed-in date is already a Friday, this returns a Friday 7 days later.)
-function getNextFriday(fromDate) {
-    const next = new Date(fromDate);
-    next.setHours(0, 0, 0, 0);
-    let day = next.getDay();
-    let offset = (5 - day + 7) % 7;
-    if (offset === 0) offset = 7;
-    next.setDate(next.getDate() + offset);
-    return next;
-}
-
-// Returns the first Friday on or after a given date.
-function getFirstFriday(date) {
-    const d = new Date(date);
-    d.setHours(0, 0, 0, 0);
-    if (d.getDay() === 5) {
-        return d;
-    } else {
-        let offset = (5 - d.getDay() + 7) % 7;
-        if (offset === 0) offset = 7;
-        d.setDate(d.getDate() + offset);
-        return d;
-    }
-}
-
-// Returns the most recent Friday (at midnight) that is on or before the reference date.
-function getLastFriday(referenceDate) {
-    const lastFriday = new Date(referenceDate);
-    const day = lastFriday.getDay();
-    const diff = day >= 5 ? day - 5 : day + 2; // e.g. if today is Saturday (6), diff = 1.
-    lastFriday.setDate(lastFriday.getDate() - diff);
-    return lastFriday;
+    return dates;
 }
 
 /* ------------------ Catch-up Allowances Function ------------------ */
 
-// When the app starts, check each child’s record and add any missing weekly allowance transactions.
+// When the app starts (or the config changes), add any missing weekly allowance transactions:
+// Fridays after the last recorded allowance, and Fridays between the allowance start date
+// and the first recorded allowance (for when the start date is moved earlier).
 async function catchupAllowances() {
     const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const lastFriday = getLastFriday(today);
 
-    // Process each child from the config.
     for (let child of config.children) {
         const childName = child.name;
         const birthdate = new Date(child.birthdate);
-
         // Use a configured allowanceStartDate if provided (otherwise default to birthdate).
         const allowanceStart = child.allowanceStartDate ? new Date(child.allowanceStartDate) : birthdate;
 
-        // Find the last recorded allowance transaction for this child.
-        let lastProcessed = getLastWeeklyAllowance(childName);
-        let nextFriday;
-        if (lastProcessed) {
-            nextFriday = getNextFriday(lastProcessed);
-        } else {
-            nextFriday = getFirstFriday(allowanceStart);
-        }
-
-        // For every Friday that has passed (up to and including the most recent Friday), add a transaction.
-        while (nextFriday <= lastFriday) {
-            const age = getAge(birthdate, nextFriday);
-            const allowance = age / 2; // Weekly allowance = (age ÷ 2).
-
-            // Updated: recoded as Income (with a note indicating that it’s an allowance)
+        const fridays = getMissingAllowanceFridays(allowanceStart, getWeeklyAllowanceDates(childName), today);
+        for (const friday of fridays) {
+            const age = getAge(birthdate, friday);
             const transaction = {
                 id: crypto.randomUUID(),
-                date: nextFriday.toISOString(),
+                date: friday.toISOString(),
                 child: childName,
                 type: 'Weekly Allowance',
-                amount: allowance,
+                amount: age / 2, // Weekly allowance = (age ÷ 2).
                 note: `Allowance for ${childName} (age ${age})`
             };
             try {
                 await addTransaction(transaction, csvFilePath);
-                console.log(`Added allowance for ${childName} on ${nextFriday.toISOString()}`);
+                console.log(`Added allowance for ${childName} on ${friday.toISOString()}`);
             } catch (err) {
-                console.error(`Error adding allowance for ${childName} on ${nextFriday.toISOString()}:`, err);
+                console.error(`Error adding allowance for ${childName} on ${friday.toISOString()}:`, err);
             }
-            // Move to the next Friday.
-            nextFriday.setDate(nextFriday.getDate() + 7);
         }
     }
 }
@@ -246,9 +180,9 @@ ipcMain.on("add-custom-transaction", (event, transaction) => {
     }
 
     // Enforce amount sign based on transaction type.
-    // For Expense, the amount is negative;
+    // For Expense and Payout, the amount is negative;
     // for Income, the amount is kept positive.
-    if (transaction.type === "Expense" && transaction.amount > 0) {
+    if ((transaction.type === "Expense" || transaction.type === "Payout") && transaction.amount > 0) {
         transaction.amount = -Math.abs(transaction.amount);
     } else if (transaction.type === "Income" && transaction.amount < 0) {
         transaction.amount = Math.abs(transaction.amount);

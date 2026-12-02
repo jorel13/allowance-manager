@@ -2,6 +2,7 @@
 const { ipcRenderer } = require("electron");
 const fs = require("fs");
 const path = require("path");
+const { getPayoutSummary } = require("./payouts");
 
 // Global variable to store the ID of the most recently added transaction.
 let lastAddedTransactionID = null;
@@ -31,8 +32,12 @@ config.children.forEach((child) => {
 
 // Set default value of the date input to today.
 const dateInput = document.getElementById("transaction-date");
-const todayStr = new Date().toISOString().substring(0, 10);
-dateInput.value = todayStr;
+// Today's local date as YYYY-MM-DD (toISOString would give tomorrow on US evenings).
+function localToday() {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}
+dateInput.value = localToday();
 
 // Helper function: format a number as US Dollars.
 function formatCurrency(amount) {
@@ -40,6 +45,22 @@ function formatCurrency(amount) {
         style: "currency",
         currency: "USD"
     }).format(amount);
+}
+
+// Balance of the selected child across all transactions, used by "Pay Out Balance".
+let currentBalance = 0;
+
+// Shows when the child was last paid out and how much is owed now.
+function renderPayoutSummary(transactions) {
+    const s = getPayoutSummary(transactions);
+    currentBalance = s.balance;
+    const lastPaid = s.lastPayoutDate
+        ? `${s.lastPayoutDate.toISOString().split("T")[0]} (${formatCurrency(s.lastPayoutAmount)})`
+        : "Never";
+    document.getElementById("payout-summary").innerHTML =
+        `<p><strong>Last paid:</strong> ${lastPaid}<br>` +
+        `<strong>Earned since:</strong> ${formatCurrency(s.earnedSince)}<br>` +
+        `<strong>Owed now:</strong> ${formatCurrency(s.balance)}</p>`;
 }
 
 /**
@@ -50,6 +71,7 @@ function formatCurrency(amount) {
 let displayedYears = [];
 function loadTransactionHistory(childName, appendYear = false) {
     if (!fs.existsSync(csvFilePath)) {
+        renderPayoutSummary([]);
         document.getElementById("transaction-history").innerHTML =
             "<p>No transactions found.</p>";
         return;
@@ -63,6 +85,7 @@ function loadTransactionHistory(childName, appendYear = false) {
 
         const lines = data.split("\n").filter((line) => line.trim() !== "");
         if (lines.length <= 1) {
+            renderPayoutSummary([]);
             document.getElementById("transaction-history").innerHTML =
                 "<p>No transactions found.</p>";
             return;
@@ -86,6 +109,9 @@ function loadTransactionHistory(childName, appendYear = false) {
                 transactions.push(tx);
             }
         }
+
+        // Payout summary and balance cover every transaction, whatever the filter.
+        renderPayoutSummary(transactions);
 
         // Apply filter by type if needed.
         const filterType = document.getElementById("filter-type").value;
@@ -144,8 +170,8 @@ function loadTransactionHistory(childName, appendYear = false) {
         });
         html += "<th>Action</th></tr></thead><tbody>";
 
-        // Balance covers every transaction, not just the years currently shown.
-        const total = transactions.reduce((sum, tx) => sum + tx.Amount, 0);
+        // Balance covers every transaction, not just the years or type currently shown.
+        const total = currentBalance;
         pagedTransactions.forEach((tx) => {
             const rowClass = tx["ID"] === lastAddedTransactionID ? "highlight" : "";
             html += `<tr class="${rowClass}">`;
@@ -310,6 +336,19 @@ document.getElementById("transaction-form").addEventListener("submit", (e) => {
 ipcRenderer.on("transaction-added", (event, message) => {
     document.getElementById("message").innerText = message;
     loadTransactionHistory(document.getElementById("child").value);
+});
+
+// Fill the form with a payout of the full balance; the amount can be changed before adding.
+document.getElementById("pay-out-balance-button").addEventListener("click", () => {
+    if (currentBalance <= 0) {
+        document.getElementById("message").innerText = "Nothing is owed right now.";
+        return;
+    }
+    document.getElementById("type").value = "Payout";
+    document.getElementById("transaction-date").value = localToday();
+    document.getElementById("amount").value = currentBalance.toFixed(2);
+    document.getElementById("note").value = "Paid to account";
+    document.getElementById("message").innerText = "Check the amount, then click Add Transaction.";
 });
 
 // Listen for transaction-deleted event from main process
